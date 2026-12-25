@@ -10,6 +10,7 @@ import { Footer } from "@/components/layout/Footer";
 import { MobileBottomBar } from "@/components/layout/MobileBottomBar";
 import { FloatingWhatsApp } from "@/components/interactive/FloatingWhatsApp";
 import { BookingModal } from "@/components/booking/BookingModal";
+import { MyBookingsModal } from "@/components/booking/MyBookingsModal";
 import { ServiceDetailDrawer } from "@/components/interactive/ServiceDetailDrawer";
 import { SmoothScroll } from "@/components/animations/SmoothScroll";
 
@@ -132,6 +133,7 @@ export default function RootLayout({
           <MobileBottomBar />
           <FloatingWhatsApp />
           <BookingModal />
+          <MyBookingsModal />
           <ServiceDetailDrawer />
         </BookingProvider>
       </body>

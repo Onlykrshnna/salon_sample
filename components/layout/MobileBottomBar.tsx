@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Home, Image as ImageIcon, MapPin, Scissors } from "lucide-react";
+import { ArrowRight, CalendarCheck, Home, Image as ImageIcon, MapPin, Scissors } from "lucide-react";
 import { useBooking } from "@/components/booking/BookingContext";
 import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 export function MobileBottomBar() {
   const pathname = usePathname();
-  const { openBooking, summary } = useBooking();
+  const { openBooking, openMyBookings, savedBookingIds, summary } = useBooking();
   const hasSelection = summary.selectedServices.length > 0;
+  const hasSavedBookings = savedBookingIds.length > 0;
 
   return (
     <div
@@ -89,16 +90,34 @@ export function MobileBottomBar() {
                 Book
               </span>
             </button>
-            <Link
-              href="/transformations"
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 h-12 text-[10px] uppercase tracking-[0.08em]",
-                pathname === "/transformations" ? "text-dark-gold font-semibold" : "text-muted-grey"
-              )}
-            >
-              <ImageIcon className="w-4 h-4" strokeWidth={1.6} />
-              <span>Looks</span>
-            </Link>
+            {hasSavedBookings ? (
+              <button
+                type="button"
+                onClick={openMyBookings}
+                className="flex flex-col items-center justify-center gap-1 h-12 text-[10px] uppercase tracking-[0.06em] text-dark-gold font-medium cursor-pointer relative"
+                aria-label="View my booking"
+              >
+                <span className="relative">
+                  <CalendarCheck className="w-4 h-4" strokeWidth={1.7} />
+                  <span
+                    className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-gold"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="truncate max-w-full">My Booking</span>
+              </button>
+            ) : (
+              <Link
+                href="/transformations"
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 h-12 text-[10px] uppercase tracking-[0.08em]",
+                  pathname === "/transformations" ? "text-dark-gold font-semibold" : "text-muted-grey"
+                )}
+              >
+                <ImageIcon className="w-4 h-4" strokeWidth={1.6} />
+                <span>Looks</span>
+              </Link>
+            )}
             <Link
               href="/contact"
               className={cn(

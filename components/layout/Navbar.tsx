@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Instagram, MapPin, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, Instagram, MapPin, MessageCircle, X } from "lucide-react";
 import { BrandLogo, OrnamentalDivider } from "@/components/ui/BrandLogo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useBooking } from "@/components/booking/BookingContext";
@@ -35,7 +35,7 @@ const DRAWER_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const { openBooking, summary } = useBooking();
+  const { openBooking, openMyBookings, savedBookingIds, summary } = useBooking();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -111,7 +111,24 @@ export function Navbar() {
           </nav>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {savedBookingIds.length > 0 && (
+              <button
+                type="button"
+                onClick={openMyBookings}
+                className="hidden sm:inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 sm:px-3.5 border border-gold/60 bg-warm-white text-luxury-black hover:border-gold text-[10.5px] sm:text-[11px] uppercase tracking-[0.14em] font-medium transition-colors cursor-pointer rounded-[2px]"
+                aria-label="View my bookings"
+              >
+                <CalendarCheck className="w-3.5 h-3.5 text-dark-gold" />
+                <span className="hidden md:inline">My Booking</span>
+                {savedBookingIds.length > 1 && (
+                  <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 bg-gold text-luxury-black text-[9.5px] font-semibold">
+                    {savedBookingIds.length}
+                  </span>
+                )}
+              </button>
+            )}
+
             <ThemeToggle />
 
             <button

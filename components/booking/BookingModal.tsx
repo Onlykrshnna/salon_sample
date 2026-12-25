@@ -96,6 +96,8 @@ export function BookingModal() {
     selectedStylistId,
     setSelectedStylistId,
     lookReference,
+    addSavedBookingId,
+    openMyBookings,
     summary,
   } = useBooking();
 
@@ -341,6 +343,11 @@ export function BookingModal() {
         lookReferenceUrl: lookReference?.url,
       });
 
+      // Persist ONLY the appointment UUID in localStorage (no name, phone, or notes)
+      if (data?.id) {
+        addSavedBookingId(String(data.id));
+      }
+
       setSavedReceipt({
         id: String(data.id),
         status: String(data.status || "pending"),
@@ -556,6 +563,13 @@ export function BookingModal() {
                         <MessageCircle className="w-4 h-4" />
                         <span>Message the Salon</span>
                       </a>
+                      <button
+                        type="button"
+                        onClick={openMyBookings}
+                        className="btn-luxury btn-luxury-outline h-11 px-5 text-xs uppercase tracking-[0.15em] inline-flex items-center gap-2 rounded-[2px] cursor-pointer"
+                      >
+                        <span>My Booking</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleCopyDetails(savedReceipt.whatsappMessage)}
