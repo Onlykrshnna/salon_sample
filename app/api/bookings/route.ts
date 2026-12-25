@@ -49,7 +49,7 @@ function asTrimmedString(val: unknown, maxLen: number): string {
 export async function POST(request: Request) {
   // Basic rate limiting so nobody can spam or block all salon slots
   const ip = getClientIp(request);
-  const ipLimit = checkRateLimit(`bookings:ip:${ip}`, 8, 10 * 60_000);
+  const ipLimit = await checkRateLimit(`bookings:ip:${ip}`, 8, 10 * 60_000);
   if (!ipLimit.allowed) {
     return NextResponse.json(
       {
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   // Secondary per-phone rate limit to prevent one phone number blocking multiple slots
-  const phoneLimit = checkRateLimit(`bookings:phone:${phoneCheck.normalized}`, 4, 15 * 60_000);
+  const phoneLimit = await checkRateLimit(`bookings:phone:${phoneCheck.normalized}`, 4, 15 * 60_000);
   if (!phoneLimit.allowed) {
     return NextResponse.json(
       {

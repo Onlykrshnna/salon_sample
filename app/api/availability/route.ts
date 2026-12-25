@@ -20,7 +20,7 @@ const NO_STORE_HEADERS = {
 
 export async function GET(request: Request) {
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`availability:${ip}`, 60, 60_000);
+  const limit = await checkRateLimit(`availability:${ip}`, 60, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Too many availability requests. Please try again shortly." },

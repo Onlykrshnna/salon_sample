@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Instagram, MapPin, MessageCircle, X } from "lucide-react";
 import { BrandLogo, OrnamentalDivider } from "@/components/ui/BrandLogo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useBooking } from "@/components/booking/BookingContext";
 import { salonConfig } from "@/data/salon";
 import { buildQuickWhatsAppMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -110,7 +111,9 @@ export function Navbar() {
           </nav>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+            <ThemeToggle />
+
             <button
               type="button"
               onClick={() => openBooking({ step: 0 })}
@@ -131,8 +134,8 @@ export function Navbar() {
               aria-expanded={menuOpen}
               className="w-10 h-10 flex flex-col items-end justify-center gap-[6px] group cursor-pointer"
             >
-              <span className="w-7 h-[1.5px] bg-luxury-black group-hover:bg-dark-gold transition-colors" />
-              <span className="w-5 h-[1.5px] bg-luxury-black group-hover:w-7 group-hover:bg-dark-gold transition-all duration-300" />
+              <span className="w-7 h-[1.5px] nav-bar-line group-hover:bg-gold transition-colors" />
+              <span className="w-5 h-[1.5px] nav-bar-line group-hover:w-7 group-hover:bg-gold transition-all duration-300" />
             </button>
           </div>
         </div>
@@ -160,14 +163,17 @@ export function Navbar() {
             >
               <div className="h-[74px] px-6 sm:px-10 border-b border-border-light flex items-center justify-between shrink-0">
                 <BrandLogo compact />
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="w-10 h-10 border border-border-light flex items-center justify-center hover:border-luxury-black transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <ThemeToggle showLabel />
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="w-10 h-10 border border-border-light flex items-center justify-center hover:border-luxury-black transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 grid grid-cols-1 md:grid-cols-[1.15fr_0.85fr]">

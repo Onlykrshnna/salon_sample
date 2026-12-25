@@ -1,11 +1,5 @@
 import "server-only";
-
-interface BucketEntry {
-  timestamps: number[];
-}
-
-const buckets = new Map<string, BucketEntry>();
-const MAX_BUCKETS = 5000;
+import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -14,47 +8,46 @@ export interface RateLimitResult {
 }
 
 /**
- * Simple in-memory sliding-window rate limiter keyed by client identifier (e.g. IP).
- * Suitable for single-instance/Phase 1 protection; swap for Redis/Upstash for multi-region scale.
+ * Supabase-backed atomic rate limiter using public.check_rate_limit RPC.
+ * Works reliably across serverless instances (Vercel) with no in-memory state.
+ * Requires running supabase/rate_limits.sql in Supabase SQL Editor.
  */
-export function checkRateLimit(
+export async function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number
-): RateLimitResult {
-  const now = Date.now();
-  const windowStart = now - windowMs;
+): Promise<RateLimitResult> {
+  const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+  const supabase = getSupabaseAdmin();
 
-  // Periodic lightweight cleanup to keep memory bounded
-  if (buckets.size > MAX_BUCKETS) {
-    for (const [k, entry] of buckets.entries()) {
-      const kept = entry.timestamps.filter((t) => t > windowStart);
-      if (kept.length === 0) buckets.delete(k);
-      else entry.timestamps = kept;
+  const { data, error } = await supabase.rpc("check_rate_limit", {
+    p_key: key,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+
+  if (error) {
+    console.error("Supabase rate limit RPC failed:", error.code, error.message);
+    // Do not completely break availability/booking if the SQL migration hasn't been executed yet,
+    // while loudly logging the missing function/table error.
+    if (error.code === "PGRST202" || error.code === "42883" || error.code === "42P01") {
+      console.error(
+        "ACTION REQUIRED: Run supabase/rate_limits.sql in your Supabase SQL Editor to enable persistent rate limiting."
+      );
+      return { allowed: true, remaining: limit, retryAfterSeconds: 0 };
     }
+    return { allowed: false, remaining: 0, retryAfterSeconds: 30 };
   }
 
-  const entry = buckets.get(key) ?? { timestamps: [] };
-  const recent = entry.timestamps.filter((t) => t > windowStart);
-
-  if (recent.length >= limit) {
-    const oldest = recent[0];
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-    buckets.set(key, { timestamps: recent });
-    return {
-      allowed: false,
-      remaining: 0,
-      retryAfterSeconds,
-    };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) {
+    return { allowed: true, remaining: limit, retryAfterSeconds: 0 };
   }
-
-  recent.push(now);
-  buckets.set(key, { timestamps: recent });
 
   return {
-    allowed: true,
-    remaining: Math.max(0, limit - recent.length),
-    retryAfterSeconds: 0,
+    allowed: Boolean(row.allowed),
+    remaining: Number(row.remaining ?? 0),
+    retryAfterSeconds: Number(row.retry_after_seconds ?? 0),
   };
 }
 

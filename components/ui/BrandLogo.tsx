@@ -47,14 +47,16 @@ export function NawabMonogram({
       {showArch && (
         <path
           d="M11 55V29C11 16.85 20.4 7 32 7C43.6 7 53 16.85 53 29V55"
-          stroke={strokeAccent}
+          stroke={color === "black" ? undefined : strokeAccent}
+          className={color === "black" ? "nawab-monogram-accent" : undefined}
           strokeWidth="1.25"
         />
       )}
       {showArch && (
         <path
           d="M15.5 55V29.5C15.5 19.6 22.9 11.5 32 11.5C41.1 11.5 48.5 19.6 48.5 29.5V55"
-          stroke={strokeAccent}
+          stroke={color === "black" ? undefined : strokeAccent}
+          className={color === "black" ? "nawab-monogram-accent" : undefined}
           strokeWidth="0.6"
           strokeOpacity="0.55"
         />
@@ -62,7 +64,8 @@ export function NawabMonogram({
       {/* Sharp architectural N letterform */}
       <path
         d="M22.5 46V20.5L41.5 46V20.5"
-        stroke={strokeMain}
+        stroke={color === "black" ? undefined : strokeMain}
+        className={color === "black" ? "nawab-monogram-main" : undefined}
         strokeWidth="2.15"
         strokeLinecap="square"
         strokeLinejoin="miter"
@@ -70,10 +73,19 @@ export function NawabMonogram({
       {/* Subtle diamond jewel crest at apex */}
       <path
         d="M32 3L34 5.5L32 8L30 5.5L32 3Z"
-        fill={strokeAccent}
+        fill={color === "black" ? undefined : strokeAccent}
+        className={color === "black" ? "nawab-monogram-accent-fill" : undefined}
       />
       {/* Crisp baseline */}
-      <line x1="16" y1="50.5" x2="48" y2="50.5" stroke={strokeAccent} strokeWidth="0.85" />
+      <line
+        x1="16"
+        y1="50.5"
+        x2="48"
+        y2="50.5"
+        stroke={color === "black" ? undefined : strokeAccent}
+        className={color === "black" ? "nawab-monogram-accent" : undefined}
+        strokeWidth="0.85"
+      />
     </svg>
   );
 }

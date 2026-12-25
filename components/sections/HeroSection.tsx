@@ -29,20 +29,15 @@ export function HeroSection() {
             sizes="(min-width: 1024px) 66vw, 100vw"
             className="object-cover object-[center_20%] hero-zoom-in"
           />
-          {/* Soft ivory-to-transparent feather seam (no hard vertical split) */}
+          {/* Soft ivory-to-transparent feather seam (adapts to dark mode seamlessly) */}
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(90deg, #F8F6F1 0%, rgba(248,246,241,0.92) 14%, rgba(248,246,241,0.45) 34%, rgba(248,246,241,0) 58%)",
-            }}
+            style={{ background: "var(--hero-feather-desktop)" }}
           />
           {/* Very subtle warm bottom edge vignette */}
           <div
             className="absolute inset-x-0 bottom-0 h-16 pointer-events-none"
-            style={{
-              background: "linear-gradient(0deg, rgba(248,246,241,0.22) 0%, rgba(248,246,241,0) 100%)",
-            }}
+            style={{ background: "var(--hero-feather-bottom)" }}
           />
         </div>
 
@@ -147,10 +142,7 @@ export function HeroSection() {
           />
           <div
             className="absolute inset-x-0 bottom-0 h-32 pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(248,246,241,0) 0%, rgba(248,246,241,0.85) 70%, #F8F6F1 100%)",
-            }}
+            style={{ background: "var(--hero-feather-mobile)" }}
           />
         </div>
 

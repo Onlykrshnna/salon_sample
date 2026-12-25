@@ -18,12 +18,61 @@
   --font-sans: var(--font-manrope), "Manrope", system-ui, sans-serif;
 }
 
+:root {
+  color-scheme: light;
+  --hero-feather-desktop: linear-gradient(
+    90deg,
+    #F8F6F1 0%,
+    rgba(248, 246, 241, 0.92) 14%,
+    rgba(248, 246, 241, 0.45) 34%,
+    rgba(248, 246, 241, 0) 58%
+  );
+  --hero-feather-bottom: linear-gradient(
+    0deg,
+    rgba(248, 246, 241, 0.22) 0%,
+    rgba(248, 246, 241, 0) 100%
+  );
+  --hero-feather-mobile: linear-gradient(
+    180deg,
+    rgba(248, 246, 241, 0) 0%,
+    rgba(248, 246, 241, 0.85) 70%,
+    #F8F6F1 100%
+  );
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --hero-feather-desktop: linear-gradient(
+    90deg,
+    #121210 0%,
+    rgba(18, 18, 16, 0.93) 14%,
+    rgba(18, 18, 16, 0.52) 34%,
+    rgba(18, 18, 16, 0) 60%
+  );
+  --hero-feather-bottom: linear-gradient(
+    0deg,
+    rgba(18, 18, 16, 0.55) 0%,
+    rgba(18, 18, 16, 0) 100%
+  );
+  --hero-feather-mobile: linear-gradient(
+    180deg,
+    rgba(18, 18, 16, 0) 0%,
+    rgba(18, 18, 16, 0.88) 70%,
+    #121210 100%
+  );
+}
+
 @layer base {
   html {
     background-color: #F8F6F1;
     color: #111210;
     scroll-behavior: smooth;
     overflow-x: clip;
+  }
+
+  html[data-theme="dark"] {
+    background-color: #121210;
+    color: #F3EFE7;
   }
 
   body {
@@ -33,6 +82,13 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-theme="dark"] body {
+    background-color: #121210;
+    color: #F3EFE7;
   }
 
   ::selection {
@@ -41,9 +97,136 @@
   }
 }
 
+/* Luxury obsidian-espresso dark mode overrides (keeps intentionally dark bands dark) */
+html[data-theme="dark"] .bg-ivory {
+  background-color: #121210;
+}
+html[data-theme="dark"] .bg-ivory\/95 {
+  background-color: rgba(18, 18, 16, 0.94);
+}
+html[data-theme="dark"] .bg-warm-white {
+  background-color: #191916;
+}
+html[data-theme="dark"] .bg-warm-white\/95 {
+  background-color: rgba(25, 25, 22, 0.95);
+}
+html[data-theme="dark"] .bg-soft-beige {
+  background-color: #22211D;
+}
+html[data-theme="dark"] .bg-soft-beige\/75 {
+  background-color: rgba(34, 33, 29, 0.85);
+}
+html[data-theme="dark"] .bg-soft-beige\/55 {
+  background-color: rgba(34, 33, 29, 0.72);
+}
+html[data-theme="dark"] .bg-soft-beige\/40 {
+  background-color: rgba(34, 33, 29, 0.52);
+}
+
+/* Typography & border adaptation on themed light surfaces */
+html[data-theme="dark"] .text-luxury-black {
+  color: #F3EFE7;
+}
+html[data-theme="dark"] .text-muted-grey {
+  color: #ACA598;
+}
+html[data-theme="dark"] .text-dark-gold {
+  color: #D2BA8D;
+}
+html[data-theme="dark"] .border-border-light {
+  border-color: #322F28;
+}
+html[data-theme="dark"] .border-border-light\/60 {
+  border-color: rgba(50, 47, 40, 0.65);
+}
+html[data-theme="dark"] .border-border-light\/80 {
+  border-color: rgba(50, 47, 40, 0.85);
+}
+html[data-theme="dark"] .border-border-light\/90 {
+  border-color: rgba(50, 47, 40, 0.9);
+}
+html[data-theme="dark"] .divide-border-light > :not(:first-child) {
+  border-color: #322F28;
+}
+html[data-theme="dark"] .border-luxury-black {
+  border-color: #C7AD7D;
+}
+html[data-theme="dark"] .hover\:text-luxury-black:hover {
+  color: #F3EFE7;
+}
+html[data-theme="dark"] .hover\:border-luxury-black:hover {
+  border-color: #C7AD7D;
+}
+html[data-theme="dark"] .focus\:border-luxury-black:focus {
+  border-color: #C7AD7D;
+}
+html[data-theme="dark"] .hover\:bg-warm-white:hover {
+  background-color: #201F1B;
+}
+html[data-theme="dark"] .hover\:bg-ivory:hover {
+  background-color: #1A1916;
+}
+
+/* Preserve readable dark ink inside gold/accent fills in dark mode */
+html[data-theme="dark"] .bg-gold.text-luxury-black,
+html[data-theme="dark"] .bg-gold .text-luxury-black,
+html[data-theme="dark"] .bg-forest .bg-gold,
+html[data-theme="dark"] .bg-charcoal .bg-gold {
+  color: #111210;
+}
+html[data-theme="dark"] .bg-luxury-black .text-warm-white,
+html[data-theme="dark"] .bg-luxury-black.text-warm-white,
+html[data-theme="dark"] .bg-charcoal .text-warm-white,
+html[data-theme="dark"] .bg-forest .text-warm-white {
+  color: #F3EFE7;
+}
+html[data-theme="dark"] .bg-warm-white.text-luxury-black {
+  color: #F3EFE7;
+}
+html[data-theme="dark"] .bg-ivory.text-luxury-black {
+  color: #F3EFE7;
+}
+/* Status alert tints adapted for dark surfaces */
+html[data-theme="dark"] .bg-\[\#f7ece8\] {
+  background-color: #2e1f1b;
+  border-color: rgba(212, 118, 96, 0.45);
+  color: #f3c4b7;
+}
+html[data-theme="dark"] .bg-\[\#e3efe7\] {
+  background-color: #17271d;
+  border-color: rgba(114, 179, 138, 0.4);
+  color: #c2e6ce;
+}
+html[data-theme="dark"] .bg-\[\#f6eedb\] {
+  background-color: #2b2416;
+  border-color: rgba(199, 173, 125, 0.45);
+  color: #e6d1a4;
+}
+/* Crisp subtle border on dark-filled controls sitting over dark surfaces */
+html[data-theme="dark"] .bg-luxury-black {
+  border-color: rgba(199, 173, 125, 0.35);
+}
+html[data-theme="dark"] .bg-ivory.border-border-light {
+  border-color: #322F28;
+}
+
+/* Subtle dark scrollbar */
+html[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: #121210;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3d3930;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #B69A68;
+}
+
 /* Subtle architectural jali pattern (2-4% opacity) */
 .jali-pattern-light {
   background-image: url("data:image/svg+xml,%3Csvg width='48' height='48' viewBox='0 0 48 48' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23806334' stroke-opacity='0.045' stroke-width='0.75'%3E%3Cpath d='M24 0 L48 24 L24 48 L0 24 Z'/%3E%3Ccircle cx='24' cy='24' r='8'/%3E%3Cpath d='M24 0 V10 M24 38 V48 M0 24 H10 M38 24 H48'/%3E%3C/g%3E%3C/svg%3E");
+}
+html[data-theme="dark"] .jali-pattern-light {
+  background-image: url("data:image/svg+xml,%3Csvg width='48' height='48' viewBox='0 0 48 48' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23B69A68' stroke-opacity='0.055' stroke-width='0.75'%3E%3Cpath d='M24 0 L48 24 L24 48 L0 24 Z'/%3E%3Ccircle cx='24' cy='24' r='8'/%3E%3Cpath d='M24 0 V10 M24 38 V48 M0 24 H10 M38 24 H48'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .jali-pattern-dark {
@@ -54,6 +237,18 @@
 .paper-grain {
   background-image: radial-gradient(rgba(17, 18, 16, 0.03) 0.5px, transparent 0.5px);
   background-size: 4px 4px;
+}
+html[data-theme="dark"] .paper-grain {
+  background-image: radial-gradient(rgba(214, 190, 146, 0.035) 0.5px, transparent 0.5px);
+  background-size: 4px 4px;
+}
+
+/* Hamburger bars adapt cleanly */
+.nav-bar-line {
+  background-color: #111210;
+}
+html[data-theme="dark"] .nav-bar-line {
+  background-color: #F3EFE7;
 }
 
 /* Luxury button fill wipe */
@@ -70,6 +265,11 @@
   color: #FCFBF8;
   border: 1px solid #111210;
 }
+html[data-theme="dark"] .btn-luxury-dark {
+  background-color: #B69A68;
+  color: #111210;
+  border-color: #B69A68;
+}
 
 .btn-luxury-dark::before {
   content: "";
@@ -80,6 +280,9 @@
   transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 0;
 }
+html[data-theme="dark"] .btn-luxury-dark::before {
+  background-color: #F3EFE7;
+}
 
 .btn-luxury-dark:hover::before {
   transform: translateX(0);
@@ -87,6 +290,10 @@
 
 .btn-luxury-dark:hover {
   border-color: #806334;
+}
+html[data-theme="dark"] .btn-luxury-dark:hover {
+  border-color: #F3EFE7;
+  color: #111210;
 }
 
 .btn-luxury-dark > * {
@@ -99,10 +306,18 @@
   color: #111210;
   border: 1px solid #111210;
 }
-
 .btn-luxury-outline:hover {
   background-color: #111210;
   color: #FCFBF8;
+}
+html[data-theme="dark"] .btn-luxury-outline {
+  color: #F3EFE7;
+  border-color: rgba(199, 173, 125, 0.65);
+}
+html[data-theme="dark"] .btn-luxury-outline:hover {
+  background-color: #B69A68;
+  border-color: #B69A68;
+  color: #111210;
 }
 
 .btn-luxury-gold-outline {
@@ -150,6 +365,26 @@
 
 .hero-zoom-in {
   animation: kenBurnsSlow 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Brand monogram adapts smoothly to dark mode */
+.nawab-monogram-main {
+  stroke: #111210;
+}
+html[data-theme="dark"] .nawab-monogram-main {
+  stroke: #F3EFE7;
+}
+.nawab-monogram-accent {
+  stroke: #A18452;
+}
+.nawab-monogram-accent-fill {
+  fill: #A18452;
+}
+html[data-theme="dark"] .nawab-monogram-accent {
+  stroke: #C7AD7D;
+}
+html[data-theme="dark"] .nawab-monogram-accent-fill {
+  fill: #C7AD7D;
 }
 
 @media (prefers-reduced-motion: reduce) {
