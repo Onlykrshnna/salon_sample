@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
@@ -10,6 +10,7 @@ import {
   Check,
   Clock,
   Copy,
+  Loader2,
   MessageCircle,
   Plus,
   Sparkles,
@@ -44,7 +45,23 @@ const STEPS = [
   "Review",
 ];
 
-function buildNextDays(count = 21): { dateStr: string; dayShort: string; dateNum: string; monthShort: string; closed: boolean }[] {
+interface SavedBookingReceipt {
+  id: string;
+  status: string;
+  stylistId: string;
+  stylistName: string;
+  date: string;
+  time: string;
+  timeLabel: string;
+  durationMinutes: number;
+  estimatedTotalInr: number;
+  hasVariablePricing: boolean;
+  whatsappMessage: string;
+}
+
+function buildNextDays(
+  count = 21
+): { dateStr: string; dayShort: string; dateNum: string; monthShort: string; closed: boolean }[] {
   const now = getKolkataNow();
   const [y, m, d] = now.dateStr.split("-").map(Number);
   const result = [];
@@ -90,10 +107,18 @@ export function BookingModal() {
   const [occasion, setOccasion] = useState("");
   const [notes, setNotes] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+  const [savedReceipt, setSavedReceipt] = useState<SavedBookingReceipt | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Live availability state from GET /api/availability
+  const [freeSlotValues, setFreeSlotValues] = useState<Set<string> | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState(0);
+
   const upcomingDays = useMemo(() => buildNextDays(21), []);
+  const serviceIdsKey = useMemo(() => [...selectedServiceIds].sort().join(","), [selectedServiceIds]);
 
   // Pre-select earliest open date on open
   useEffect(() => {
@@ -103,6 +128,7 @@ export function BookingModal() {
     }
     if (!bookingOpen) {
       setErrorMsg(null);
+      setSubmitting(false);
     }
   }, [bookingOpen, selectedDate, upcomingDays]);
 
@@ -116,28 +142,109 @@ export function BookingModal() {
     return () => window.removeEventListener("keydown", onKey);
   }, [bookingOpen, closeBooking]);
 
+  const refreshAvailability = useCallback(() => {
+    setAvailabilityRefreshTick((t) => t + 1);
+  }, []);
+
+  // Fetch live free start times from GET /api/availability whenever date/stylist/services change
+  useEffect(() => {
+    if (!bookingOpen || !selectedDate || savedReceipt) return;
+
+    const controller = new AbortController();
+    setAvailabilityLoading(true);
+    setAvailabilityError(null);
+
+    const params = new URLSearchParams({
+      date: selectedDate,
+      stylist: selectedStylistId || "any",
+    });
+    if (serviceIdsKey) {
+      params.set("serviceIds", serviceIdsKey);
+    }
+
+    fetch(`/api/availability?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || "Unable to load live availability.");
+        }
+        const free = new Set<string>(
+          Array.isArray(data?.slots)
+            ? data.slots.map((s: { value: string }) => s.value)
+            : []
+        );
+        setFreeSlotValues(free);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setFreeSlotValues(null);
+        setAvailabilityError(
+          err instanceof Error ? err.message : "Could not check live slot availability."
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setAvailabilityLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    bookingOpen,
+    selectedDate,
+    selectedStylistId,
+    serviceIdsKey,
+    savedReceipt,
+    availabilityRefreshTick,
+  ]);
+
   const timeSlots = useMemo(() => {
     if (!selectedDate) return [];
-    return generatePreferredTimeSlots(selectedDate, summary.totalDuration || 30);
-  }, [selectedDate, summary.totalDuration]);
+    const base = generatePreferredTimeSlots(selectedDate, summary.totalDuration || 30);
+    if (!freeSlotValues) return base;
+    return base.map((slot) => {
+      if (slot.disabled) return slot;
+      if (!freeSlotValues.has(slot.value)) {
+        return {
+          ...slot,
+          disabled: true,
+          reason: "Booked",
+        };
+      }
+      return slot;
+    });
+  }, [selectedDate, summary.totalDuration, freeSlotValues]);
 
-  // Clear selected time if it becomes disabled due to duration change
+  // Clear selected time if it becomes unavailable after refresh or duration change
   useEffect(() => {
-    if (!selectedTime) return;
+    if (!selectedTime || availabilityLoading) return;
     const match = timeSlots.find((s) => s.value === selectedTime);
     if (!match || match.disabled) {
       setSelectedTime("");
     }
-  }, [timeSlots, selectedTime]);
+  }, [timeSlots, selectedTime, availabilityLoading]);
 
   const selectedStylist = stylists.find((s) => s.id === selectedStylistId);
   const selectedTimeLabel = timeSlots.find((s) => s.value === selectedTime)?.label ?? selectedTime;
+  const availableSlotCount = useMemo(
+    () => timeSlots.filter((s) => !s.disabled).length,
+    [timeSlots]
+  );
 
   const handleNext = () => {
     setErrorMsg(null);
     if (bookingStep === 0) {
       if (selectedServiceIds.length === 0) {
         setErrorMsg("Please select at least one service to continue.");
+        return;
+      }
+      if (summary.overlapPairs.length > 0) {
+        setErrorMsg(
+          `Please remove ${summary.overlapPairs[0].duplicateItem.name} since it is already included in ${summary.overlapPairs[0].packageItem.name}.`
+        );
         return;
       }
       setBookingStep(1);
@@ -148,8 +255,12 @@ export function BookingModal() {
         setErrorMsg("Please select your preferred date.");
         return;
       }
+      if (availabilityLoading) {
+        setErrorMsg("Please wait while we finish checking live slot availability.");
+        return;
+      }
       if (!selectedTime) {
-        setErrorMsg("Please select a preferred time slot.");
+        setErrorMsg("Please select an available time slot.");
         return;
       }
       setBookingStep(3);
@@ -167,25 +278,87 @@ export function BookingModal() {
     }
   };
 
-  const handleSendWhatsApp = () => {
+  const handleSubmitBooking = async () => {
+    setErrorMsg(null);
     const phoneCheck = normalizeIndianPhone(phoneInput);
-    const message = buildBookingWhatsAppMessage({
-      customerName: name.trim(),
-      phone: phoneCheck.normalized || phoneInput.trim(),
-      services: summary.selectedServices,
-      stylistName: selectedStylist?.name ?? "Any Available",
-      preferredDateDisplay: formatReadableDate(selectedDate),
-      preferredTimeDisplay: selectedTimeLabel,
-      totalPrice: summary.totalPrice,
-      hasVariablePricing: summary.hasVariablePricing,
-      totalDuration: summary.totalDuration,
-      occasion,
-      notes,
-      lookReferenceName: lookReference?.name,
-      lookReferenceUrl: lookReference?.url,
-    });
-    setSubmittedMessage(message);
-    window.open(buildWhatsAppUrl(message), "_blank", "noopener,noreferrer");
+    if (!phoneCheck.valid) {
+      setErrorMsg(phoneCheck.error ?? "Please enter a valid mobile number.");
+      setBookingStep(3);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      // Never send price or duration from the client — server recalculates both from lib/pricing.ts
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: name.trim(),
+          phone: phoneCheck.normalized,
+          serviceIds: selectedServiceIds,
+          stylistId: selectedStylistId || "any",
+          date: selectedDate,
+          time: selectedTime,
+          occasion: occasion.trim() || undefined,
+          notes: notes.trim() || undefined,
+          lookReferenceName: lookReference?.name || undefined,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.status === 409) {
+        setSelectedTime("");
+        setErrorMsg(
+          data?.error ||
+            "That slot was just taken. We refreshed available times — please pick another slot."
+        );
+        refreshAvailability();
+        setBookingStep(2);
+        return;
+      }
+
+      if (!res.ok) {
+        setErrorMsg(data?.error || "Could not submit your booking request. Please try again.");
+        return;
+      }
+
+      const shortRef = String(data.id).slice(0, 8).toUpperCase();
+      const waMessage = buildBookingWhatsAppMessage({
+        customerName: name.trim(),
+        phone: phoneCheck.normalized,
+        services: summary.selectedServices,
+        stylistName: data.stylistName,
+        preferredDateDisplay: formatReadableDate(data.date),
+        preferredTimeDisplay: data.timeLabel,
+        totalPrice: data.estimatedTotalInr,
+        hasVariablePricing: Boolean(data.hasVariablePricing),
+        totalDuration: data.durationMinutes,
+        occasion,
+        notes: [notes.trim(), `Booking Ref: ${shortRef}`].filter(Boolean).join("\n"),
+        lookReferenceName: lookReference?.name,
+        lookReferenceUrl: lookReference?.url,
+      });
+
+      setSavedReceipt({
+        id: String(data.id),
+        status: String(data.status || "pending"),
+        stylistId: String(data.stylistId),
+        stylistName: String(data.stylistName),
+        date: String(data.date),
+        time: String(data.time),
+        timeLabel: String(data.timeLabel),
+        durationMinutes: Number(data.durationMinutes),
+        estimatedTotalInr: Number(data.estimatedTotalInr),
+        hasVariablePricing: Boolean(data.hasVariablePricing),
+        whatsappMessage: waMessage,
+      });
+    } catch {
+      setErrorMsg("Network error while saving your request. Please check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyDetails = async (text: string) => {
@@ -199,14 +372,23 @@ export function BookingModal() {
   };
 
   const handleDownloadReminder = (weeks: number) => {
-    const base = selectedDate ? new Date(`${selectedDate}T11:00:00`) : new Date();
+    const baseDate = savedReceipt?.date || selectedDate;
+    const base = baseDate ? new Date(`${baseDate}T11:00:00`) : new Date();
     const target = new Date(base.getTime() + weeks * 7 * 24 * 60 * 60 * 1000);
     downloadGroomingReminderICS({
       title: `Time for a fresh cut at ${salonConfig.name}`,
-      description: `Recommended grooming follow-up (${weeks} weeks after your last visit). Request a slot on WhatsApp.`,
+      description: `Recommended grooming follow-up (${weeks} weeks after your last visit). Request a slot on our website or WhatsApp.`,
       targetDate: target,
-      durationMinutes: summary.totalDuration || 45,
+      durationMinutes: savedReceipt?.durationMinutes || summary.totalDuration || 45,
     });
+  };
+
+  const handleBookAnother = () => {
+    setSavedReceipt(null);
+    setSelectedTime("");
+    setErrorMsg(null);
+    setBookingStep(2);
+    refreshAvailability();
   };
 
   const categoryServices = services.filter((s) => s.category === serviceTab);
@@ -244,7 +426,7 @@ export function BookingModal() {
                   {salonConfig.name} · Appointment Request
                 </p>
                 <h2 className="font-serif text-2xl sm:text-[26px] text-luxury-black leading-tight">
-                  {submittedMessage ? "Your Request Is Ready" : "Reserve Your Chair"}
+                  {savedReceipt ? "Appointment Request Saved" : "Reserve Your Chair"}
                 </h2>
               </div>
               <button
@@ -258,7 +440,7 @@ export function BookingModal() {
             </div>
 
             {/* Step Indicator */}
-            {!submittedMessage && (
+            {!savedReceipt && (
               <div className="px-5 sm:px-7 py-3 border-b border-border-light bg-ivory overflow-x-auto shrink-0">
                 <div className="flex items-center gap-2 min-w-max">
                   {STEPS.map((label, idx) => {
@@ -302,50 +484,81 @@ export function BookingModal() {
 
             {/* Main Body */}
             <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-[1.45fr_0.95fr]">
-              {/* Left Panel: Steps or Confirmation */}
+              {/* Left Panel: Steps or Saved Receipt */}
               <div className="p-5 sm:p-7 space-y-5">
-                {submittedMessage ? (
-                  <div className="space-y-6 py-4">
+                {savedReceipt ? (
+                  <div className="space-y-6 py-2">
                     <div className="flex items-start gap-4 p-5 bg-forest text-warm-white border border-gold/40">
                       <div className="w-10 h-10 bg-gold text-luxury-black flex items-center justify-center shrink-0">
                         <Check className="w-5 h-5" />
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-2xl">Ready to send on WhatsApp</h3>
+                        <p className="text-[10px] uppercase tracking-[0.22em] text-gold">
+                          Ref #{savedReceipt.id.slice(0, 8).toUpperCase()} · Status:{" "}
+                          {savedReceipt.status}
+                        </p>
+                        <h3 className="font-serif text-2xl">We&apos;ve held your requested slot</h3>
                         <p className="text-sm text-warm-white/80 leading-relaxed">
-                          Your booking request is ready. Please send the pre-filled message on
-                          WhatsApp. The salon will confirm your appointment shortly.
+                          Your request has been saved as <strong>pending</strong>. Our team will
+                          confirm your appointment shortly.
                         </p>
                       </div>
                     </div>
 
+                    <div className="p-4 bg-warm-white border border-border-light space-y-2.5 text-sm">
+                      <div className="flex justify-between gap-4 border-b border-border-light pb-2">
+                        <span className="text-muted-grey">Assigned Stylist</span>
+                        <span className="font-medium text-luxury-black">
+                          {savedReceipt.stylistName}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-4 border-b border-border-light pb-2">
+                        <span className="text-muted-grey">Date &amp; Time</span>
+                        <span className="font-medium text-luxury-black">
+                          {formatReadableDate(savedReceipt.date)} · {savedReceipt.timeLabel}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-4 border-b border-border-light pb-2">
+                        <span className="text-muted-grey">Duration</span>
+                        <span className="font-medium text-luxury-black">
+                          {formatDuration(savedReceipt.durationMinutes)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <span className="text-muted-grey">Estimated Total</span>
+                        <span className="font-medium text-luxury-black">
+                          {formatINR(
+                            savedReceipt.estimatedTotalInr,
+                            savedReceipt.hasVariablePricing ? "starting" : "fixed"
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
                     {!waConfigured && (
-                      <div className="p-3.5 bg-soft-beige border border-gold/50 text-xs text-luxury-black flex items-start gap-2.5">
+                      <div className="p-3 bg-soft-beige border border-gold/50 text-xs text-luxury-black flex items-start gap-2.5">
                         <AlertCircle className="w-4 h-4 text-dark-gold shrink-0 mt-0.5" />
                         <span>
-                          Demo mode: Set <code>salonConfig.whatsapp</code> in{" "}
-                          <code>data/salon.ts</code> to route directly to the salon&apos;s WhatsApp number.
+                          Optional WhatsApp shortcut is in demo mode: set{" "}
+                          <code>salonConfig.whatsapp</code> in <code>data/salon.ts</code> to route
+                          messages directly to the salon number.
                         </span>
                       </div>
                     )}
 
-                    <pre className="p-4 bg-warm-white border border-border-light text-xs font-sans whitespace-pre-wrap leading-relaxed text-luxury-black max-h-56 overflow-y-auto">
-                      {submittedMessage}
-                    </pre>
-
                     <div className="flex flex-wrap gap-3">
                       <a
-                        href={buildWhatsAppUrl(submittedMessage)}
+                        href={buildWhatsAppUrl(savedReceipt.whatsappMessage)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn-luxury btn-luxury-dark h-11 px-5 text-xs uppercase tracking-[0.15em] inline-flex items-center gap-2 rounded-[2px]"
                       >
                         <MessageCircle className="w-4 h-4" />
-                        <span>Reopen WhatsApp</span>
+                        <span>Message the Salon</span>
                       </a>
                       <button
                         type="button"
-                        onClick={() => handleCopyDetails(submittedMessage)}
+                        onClick={() => handleCopyDetails(savedReceipt.whatsappMessage)}
                         className="btn-luxury btn-luxury-outline h-11 px-5 text-xs uppercase tracking-[0.15em] inline-flex items-center gap-2 rounded-[2px] cursor-pointer"
                       >
                         <Copy className="w-4 h-4" />
@@ -353,10 +566,10 @@ export function BookingModal() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSubmittedMessage(null)}
+                        onClick={handleBookAnother}
                         className="h-11 px-4 text-xs uppercase tracking-[0.14em] text-muted-grey hover:text-luxury-black cursor-pointer"
                       >
-                        Edit Request
+                        Book Another
                       </button>
                     </div>
 
@@ -431,7 +644,9 @@ export function BookingModal() {
                               >
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium text-luxury-black">{svc.name}</p>
-                                  <p className="text-xs text-muted-grey truncate">{svc.shortDescription}</p>
+                                  <p className="text-xs text-muted-grey truncate">
+                                    {svc.shortDescription}
+                                  </p>
                                   <p className="text-[11px] text-dark-gold mt-0.5 inline-flex items-center gap-1">
                                     <Clock className="w-3 h-3" /> {svc.durationMinutes} min
                                   </p>
@@ -448,7 +663,11 @@ export function BookingModal() {
                                         : "border-border-light text-luxury-black"
                                     )}
                                   >
-                                    {selected ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                                    {selected ? (
+                                      <Check className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Plus className="w-3.5 h-3.5" />
+                                    )}
                                   </span>
                                 </div>
                               </button>
@@ -462,7 +681,7 @@ export function BookingModal() {
                     {bookingStep === 1 && (
                       <div className="space-y-4">
                         <p className="text-sm text-muted-grey">
-                          Choose a stylist or let us match you with the earliest available expert.
+                          Choose a stylist or let us assign the first available expert.
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <button
@@ -476,10 +695,14 @@ export function BookingModal() {
                             )}
                           >
                             <div className="flex items-center justify-between mb-1">
-                              <span className="font-serif text-xl text-luxury-black">Any Available</span>
+                              <span className="font-serif text-xl text-luxury-black">
+                                Any Available
+                              </span>
                               {!selectedStylistId && <Check className="w-4 h-4 text-dark-gold" />}
                             </div>
-                            <p className="text-xs text-muted-grey">Earliest convenient appointment slot.</p>
+                            <p className="text-xs text-muted-grey">
+                              Earliest available appointment slot.
+                            </p>
                           </button>
 
                           {stylists.map((stylist) => {
@@ -497,7 +720,9 @@ export function BookingModal() {
                                 )}
                               >
                                 <div className="flex items-center justify-between mb-0.5">
-                                  <span className="font-serif text-xl text-luxury-black">{stylist.name}</span>
+                                  <span className="font-serif text-xl text-luxury-black">
+                                    {stylist.name}
+                                  </span>
                                   {active && <Check className="w-4 h-4 text-dark-gold" />}
                                 </div>
                                 <p className="text-xs text-dark-gold">{stylist.role}</p>
@@ -519,7 +744,9 @@ export function BookingModal() {
                             <p className="text-xs uppercase tracking-[0.18em] text-dark-gold font-medium">
                               Select Preferred Date
                             </p>
-                            <span className="text-[11px] text-muted-grey">Timezone: IST (Asia/Kolkata)</span>
+                            <span className="text-[11px] text-muted-grey">
+                              Timezone: IST (Asia/Kolkata)
+                            </span>
                           </div>
                           <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                             {upcomingDays.slice(0, 14).map((d) => {
@@ -545,7 +772,9 @@ export function BookingModal() {
                                   <span className="block font-serif text-xl leading-tight my-0.5">
                                     {d.dateNum}
                                   </span>
-                                  <span className="block text-[9.5px] uppercase opacity-75">{d.monthShort}</span>
+                                  <span className="block text-[9.5px] uppercase opacity-75">
+                                    {d.monthShort}
+                                  </span>
                                 </button>
                               );
                             })}
@@ -553,17 +782,46 @@ export function BookingModal() {
                         </div>
 
                         <div>
-                          <div className="flex items-center justify-between mb-2.5">
+                          <div className="flex items-center justify-between mb-2.5 gap-2">
                             <p className="text-xs uppercase tracking-[0.18em] text-dark-gold font-medium">
-                              Preferred Time
+                              Available Times
                             </p>
-                            <span className="text-[11px] text-muted-grey">
-                              Request only — confirmed by salon
+                            <span className="text-[11px] text-muted-grey inline-flex items-center gap-1.5">
+                              {availabilityLoading ? (
+                                <>
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  Checking live availability…
+                                </>
+                              ) : availabilityError ? (
+                                <button
+                                  type="button"
+                                  onClick={refreshAvailability}
+                                  className="text-dark-gold underline underline-offset-2 cursor-pointer"
+                                >
+                                  Retry live check
+                                </button>
+                              ) : (
+                                `${availableSlotCount} open ${
+                                  availableSlotCount === 1 ? "slot" : "slots"
+                                }`
+                              )}
                             </span>
                           </div>
+
+                          {availabilityError && (
+                            <div className="mb-3 p-2.5 bg-[#f7ece8] border border-[#b45a46]/40 text-[#7d2e1e] text-xs">
+                              {availabilityError}
+                            </div>
+                          )}
+
                           {timeSlots.length === 0 ? (
                             <p className="text-sm text-muted-grey p-4 bg-warm-white border border-border-light">
                               The salon is closed on this date. Please select another day.
+                            </p>
+                          ) : !availabilityLoading && availableSlotCount === 0 ? (
+                            <p className="text-sm text-muted-grey p-4 bg-warm-white border border-border-light">
+                              No open slots remain for this selection. Try another date or choose
+                              &ldquo;Any Available&rdquo; stylist.
                             </p>
                           ) : (
                             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
@@ -573,12 +831,12 @@ export function BookingModal() {
                                   <button
                                     key={slot.value}
                                     type="button"
-                                    disabled={slot.disabled}
+                                    disabled={slot.disabled || availabilityLoading}
                                     title={slot.reason}
                                     onClick={() => setSelectedTime(slot.value)}
                                     className={cn(
                                       "h-10 border text-xs transition-colors",
-                                      slot.disabled
+                                      slot.disabled || availabilityLoading
                                         ? "opacity-35 cursor-not-allowed line-through border-border-light"
                                         : active
                                         ? "border-luxury-black bg-luxury-black text-gold font-medium cursor-pointer"
@@ -599,7 +857,8 @@ export function BookingModal() {
                     {bookingStep === 3 && (
                       <div className="space-y-4">
                         <p className="text-xs text-muted-grey">
-                          Your personal details stay in temporary session state and are never saved to local storage.
+                          Your details are sent directly to our secure server to reserve your
+                          requested slot and are never saved in browser storage.
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <label className="block space-y-1.5">
@@ -639,7 +898,9 @@ export function BookingModal() {
                           >
                             <option value="">Regular grooming visit</option>
                             <option value="Wedding / Ceremony">Wedding / Ceremony</option>
-                            <option value="Interview / Corporate Event">Interview / Corporate Event</option>
+                            <option value="Interview / Corporate Event">
+                              Interview / Corporate Event
+                            </option>
                             <option value="Festival / Celebration">Festival / Celebration</option>
                             <option value="Party / Dinner">Party / Dinner</option>
                           </select>
@@ -709,8 +970,9 @@ export function BookingModal() {
                         </div>
 
                         <p className="text-xs text-muted-grey leading-relaxed">
-                          Clicking below opens WhatsApp with your formatted appointment request.
-                          Your slot is only confirmed once the salon replies.
+                          Submitting saves your request as <strong>pending</strong> and holds the
+                          slot against double bookings. Final pricing and duration are verified on
+                          our server. Afterwards, you can optionally message the salon on WhatsApp.
                         </p>
                       </div>
                     )}
@@ -744,7 +1006,7 @@ export function BookingModal() {
                             <span className="text-sm font-medium">
                               {formatINR(svc.price, svc.priceType)}
                             </span>
-                            {!submittedMessage && (
+                            {!savedReceipt && (
                               <button
                                 type="button"
                                 onClick={() => removeService(svc.id)}
@@ -761,7 +1023,7 @@ export function BookingModal() {
                   )}
 
                   {/* Dynamic package saving suggestion */}
-                  {summary.suggestedPackage && !submittedMessage && (
+                  {summary.suggestedPackage && !savedReceipt && (
                     <div className="p-3.5 bg-forest text-warm-white text-xs space-y-2">
                       <p className="flex items-center gap-1.5 text-gold uppercase tracking-[0.14em] text-[10px] font-medium">
                         <Sparkles className="w-3.5 h-3.5" /> Better Value Available
@@ -801,17 +1063,32 @@ export function BookingModal() {
                 <div className="space-y-2 pt-3 border-t border-border-light">
                   <div className="flex justify-between text-xs text-muted-grey">
                     <span>Estimated Duration</span>
-                    <span>{formatDuration(summary.totalDuration)}</span>
+                    <span>
+                      {formatDuration(
+                        savedReceipt ? savedReceipt.durationMinutes : summary.totalDuration
+                      )}
+                    </span>
                   </div>
                   <div className="flex justify-between items-baseline">
                     <span className="text-xs uppercase tracking-[0.14em] text-luxury-black font-medium">
-                      {summary.hasVariablePricing ? "Estimated Min." : "Estimated Total"}
+                      {(savedReceipt ? savedReceipt.hasVariablePricing : summary.hasVariablePricing)
+                        ? "Estimated Min."
+                        : "Estimated Total"}
                     </span>
                     <span className="font-serif text-3xl text-luxury-black">
-                      {formatINR(summary.totalPrice, summary.hasVariablePricing ? "starting" : "fixed")}
+                      {formatINR(
+                        savedReceipt ? savedReceipt.estimatedTotalInr : summary.totalPrice,
+                        (
+                          savedReceipt
+                            ? savedReceipt.hasVariablePricing
+                            : summary.hasVariablePricing
+                        )
+                          ? "starting"
+                          : "fixed"
+                      )}
                     </span>
                   </div>
-                  {summary.hasVariablePricing && (
+                  {(savedReceipt ? savedReceipt.hasVariablePricing : summary.hasVariablePricing) && (
                     <p className="text-[10.5px] text-muted-grey leading-snug">
                       {salonConfig.variablePriceNote}
                     </p>
@@ -824,12 +1101,13 @@ export function BookingModal() {
             </div>
 
             {/* Footer Actions */}
-            {!submittedMessage && (
+            {!savedReceipt && (
               <div className="px-5 sm:px-7 py-4 border-t border-border-light bg-warm-white flex items-center justify-between gap-3 shrink-0">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => (bookingStep > 0 ? setBookingStep(bookingStep - 1) : closeBooking())}
-                  className="h-11 px-4 text-xs uppercase tracking-[0.14em] text-muted-grey hover:text-luxury-black inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-11 px-4 text-xs uppercase tracking-[0.14em] text-muted-grey hover:text-luxury-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>{bookingStep === 0 ? "Close" : "Back"}</span>
@@ -847,11 +1125,21 @@ export function BookingModal() {
                 ) : (
                   <button
                     type="button"
-                    onClick={handleSendWhatsApp}
-                    className="btn-luxury btn-luxury-dark h-11 px-6 text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center gap-2 rounded-[2px] cursor-pointer"
+                    disabled={submitting}
+                    onClick={handleSubmitBooking}
+                    className="btn-luxury btn-luxury-dark h-11 px-6 text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center gap-2 rounded-[2px] cursor-pointer disabled:opacity-60"
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>Send Request on WhatsApp</span>
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving Request…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Confirm Booking Request</span>
+                      </>
+                    )}
                   </button>
                 )}
               </div>
